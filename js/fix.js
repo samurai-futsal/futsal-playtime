@@ -461,13 +461,19 @@ function subModal(m, d, k, fp, cfg, id, commit) {
       <div class="fxside">
         <label>OUT（その枠に座っていた選手）</label><select id="fxOut"></select>
         <label>IN（入った選手）</label><select id="fxIn"></select>
-        <p class="mu fxnote">灰色の選手は、その時間に出られないため選べません（理由つき）。</p>
+        <div id="fxRet" class="fxret" hidden><label class="fxretchk"><input type="checkbox" id="fxRetOn"> <span id="fxRetLbl">この枠に戻った交代も一緒に入れる</span></label>
+          <div id="fxRetBody" hidden><label>戻った時刻（残り時間）</label><div class="fxrett"><button type="button" class="btn sm" data-rs="5">−5秒</button><button type="button" class="btn sm" data-rs="1">−1秒</button><input id="fxRetT" inputmode="numeric" autocomplete="off"><button type="button" class="btn sm" data-rs="-1">＋1秒</button><button type="button" class="btn sm" data-rs="-5">＋5秒</button></div>
+          <small class="mu" id="fxRetRange"></small><label>戻った（入った）選手</label><select id="fxRetIn"></select></div></div>
+        <p class="mu fxnote">灰色の選手は、その時間に出られないため選べません（理由つき）。「あとで別の枠に出る選手」は、この枠に戻った時刻と選手を一緒に入れると選べます。</p>
         <div id="fxPrev" class="fxprev"></div></div></div>
     <div class="mfoot">${ev ? '<button class="btn dangerline" data-del>この交代を削除</button><span class="sp"></span>' : ''}<button class="btn" data-c>やめる</button><button class="btn pri" data-ok>反映</button></div>`, { wide: true });
   const outSel = md.querySelector('#fxOut'), inSel = md.querySelector('#fxIn'), okBtn = md.querySelector('[data-ok]');
   let curIn = ev ? ev.in : '', curOut = out0 || '';
+  const retId = newEvId(); let retAt = null, retPid = '', retForced = false;
+  const retBox = md.querySelector('#fxRet'), retOn = md.querySelector('#fxRetOn'), retBody = md.querySelector('#fxRetBody'), retT = md.querySelector('#fxRetT'), retIn = md.querySelector('#fxRetIn');
+  const curRet = () => (!ev && retOn.checked && retAt != null ? { at: retAt, pid: retPid } : null);
   // 入力から、直したあとのピリオドの記録をつくる（inStart / outStart：IN・OUTの選手の区間が始まる記録）
-  const build = (inPid, outPid) => {
+  const build = (inPid, outPid, ret = curRet()) => {
     const v = kp.value(); if (!v.ok) return { err: v.msg };
     const at = remToAt(fp, v.sec);
     const f2 = clone(fp);
@@ -482,11 +488,65 @@ function subModal(m, d, k, fp, cfg, id, commit) {
     const seat = onPitchAt(f2, at).find((x) => x.pid === outPid)?.seat;
     if (seat == null) return { err: 'OUTする選手を選んでください' };
     f2.ev.push({ id: newId, kind: 'sub', seat, at, in: inPid });
-    return { f2, at, seat, inStart: newId };
+    // 戻りの交代（2026-12-05）：同じ枠に、あとの時刻で入れ替わった交代も一緒に入れる
+    if (ret) {
+      const end = seatWalk(f2)[seat].segs.find((g) => g.startEv === newId)?.to ?? fp.elapsed;
+      if (!(ret.at > at)) return { err: '戻った時刻は、交代の時刻より後にしてください' };
+      if (ret.at > end) return { err: `戻った時刻は、この枠の次の交代（残り${rem(fp, end)}）より前にしてください` };
+      if (!ret.pid) return { err: '戻った選手を選んでください' };
+      f2.ev.push({ id: retId, kind: 'sub', seat, at: ret.at, in: ret.pid });
+    }
+    return { f2, at, seat, inStart: newId, end: ret ? ret.at : null };
   };
-  const whyIn = (x) => {
+  // あとで別の枠に出る選手：その出場が始まる時刻（この枠に入った時刻より後で、いちばん早いもの）。なければ null
+  const laterAt = (pid) => {
+    const v = kp.value(); if (!v.ok || ev) return null;
+    const r = build(pid, curOut, null); if (r.err) return null;
+    const W = seatWalk(r.f2); const seg = W[r.seat].segs.find((g) => g.startEv === newId); if (!seg) return null;
+    const c = W.flatMap((w) => w.segs.filter((g) => g.pid === pid && g.to > g.from && g.startEv !== newId)).filter((g) => g.from > r.at && g.from < seg.to);
+    if (!c.length) return null;
+    const busyNow = W.some((w) => w.segs.some((g) => g.pid === pid && g.startEv !== newId && g.from <= r.at && r.at < g.to));
+    return busyNow ? null : Math.min(...c.map((g) => g.from));
+  };
+  const whyIn = (x, ret = curRet()) => {
     if (x === curOut) return 'OUTの選手です';
-    const r = build(x, curOut); return r.err ? null : whyNot(r.f2, cfg, x, r.seat, r.inStart, banned);
+    const r = build(x, curOut, ret); return r.err ? null : whyNot(r.f2, cfg, x, r.seat, r.inStart, banned);
+  };
+  // INの選択肢（追加のとき）：出られる選手／戻りを入れれば出られる選手（あとで別の枠に出る）／出られない選手
+  const inOpts = () => {
+    const ok = [], later = [], ng = [];
+    for (const x of ms) {
+      const w = whyIn(x); if (!w) { ok.push(x); continue; }
+      const c = x !== curOut ? laterAt(x) : null;
+      if (c != null && !whyIn(x, { at: c, pid: curOut })) later.push([x, c]); else ng.push([x, w]);
+    }
+    const o = (x, lab = '') => `<option value="${x}" ${x === curIn ? 'selected' : ''}>${esc(plain(cfg, x))}${lab}</option>`;
+    return ok.map((x) => o(x)).join('')
+      + (later.length ? `<optgroup label="あとで別の枠に出る選手（この枠に戻った時刻も入れます）">${later.map(([x, c]) => o(x, ` ― 残り${rem(fp, c)}までに戻る`)).join('')}</optgroup>` : '')
+      + (ng.length ? `<optgroup label="出られない選手">${ng.map(([x, r]) => `<option value="${x}" disabled ${x === curIn ? 'selected' : ''}>${esc(plain(cfg, x))} ― ${esc(r)}</option>`).join('')}</optgroup>` : '');
+  };
+  const parseRem = (t) => { const m2 = String(t).trim().match(/^(\d{1,2})[:：]?(\d{2})$/); return m2 && +m2[2] < 60 ? +m2[1] * 60 + +m2[2] : null; };
+  const whyRet = (x) => { if (x === curIn) return 'INの選手です'; const r = build(curIn, curOut, { at: retAt, pid: x }); return r.err ? null : whyNot(r.f2, cfg, x, r.seat, retId, banned); };
+  // 戻りの欄：INの選手が「あとで別の枠に出る」ときは必ず入れる（初めは、その出場の前の時刻・OUTした選手）
+  const refreshRet = () => {
+    if (ev) { retBox.hidden = true; return; }
+    const v = kp.value(); retBox.hidden = !v.ok || !curIn;
+    if (retBox.hidden) return;
+    const c = whyIn(curIn, null) ? laterAt(curIn) : null;
+    const was = retForced; retForced = c != null;
+    if (retForced) { retOn.checked = true; retOn.disabled = true; if (!was || retAt == null || retAt > c) { retAt = c; retPid = curOut; } }
+    else { retOn.disabled = false; if (was) { retOn.checked = false; retAt = null; } }
+    md.querySelector('#fxRetLbl').textContent = retForced ? `${plain(cfg, curIn)} は残り${rem(fp, c)}に別の枠に出るので、それまでにこの枠に戻った交代も入れます` : 'この枠に戻った（入れ替わった）交代も一緒に入れる';
+    retBody.hidden = !retOn.checked;
+    if (!retOn.checked) return;
+    const at = remToAt(fp, v.sec);
+    const r0 = build(curIn, curOut, null); const end = r0.err ? fp.elapsed : (seatWalk(r0.f2)[r0.seat].segs.find((g) => g.startEv === newId)?.to ?? fp.elapsed);
+    const hiR = retForced ? Math.min(c, end) : end;
+    if (retAt == null || retAt <= at || retAt > hiR) retAt = Math.min(hiR, at + 60000);
+    if (!retPid) retPid = curOut;
+    if (document.activeElement !== retT) retT.value = rem(fp, retAt);
+    md.querySelector('#fxRetRange').textContent = `入れられる範囲：残り ${rem(fp, hiR)} 〜 ${rem(fp, Math.min(hiR, at + 1000))}`;
+    retIn.innerHTML = pickOpts(cfg, ms, retPid, whyRet); if (!retPid || whyRet(retPid)) { const f = [...retIn.options].find((o) => !o.disabled); retPid = f?.value || ''; if (f) retIn.value = retPid; }
   };
   const whyOut = (x) => {
     if (x === curIn) return 'INの選手です';
@@ -497,7 +557,8 @@ function subModal(m, d, k, fp, cfg, id, commit) {
     if (!ev) { // 追加：その時刻にピッチにいる選手からOUTを選ぶ
       if (v.ok) { const at = remToAt(fp, v.sec); const on = onPitchAt(fp, at).filter((x) => x.pid); if (!on.some((x) => x.pid === curOut)) curOut = on[0]?.pid || ''; outSel.innerHTML = on.map((x) => `<option value="${x.pid}" ${x.pid === curOut ? 'selected' : ''}>${esc(plain(cfg, x.pid))}（枠${x.seat + 1}）</option>`).join(''); }
     } else outSel.innerHTML = pickOpts(cfg, ms, curOut, whyOut);
-    if (v.ok) { inSel.innerHTML = pickOpts(cfg, ms, curIn, whyIn); if (!curIn) curIn = inSel.value; }
+    if (v.ok) { inSel.innerHTML = ev ? pickOpts(cfg, ms, curIn, whyIn) : inOpts(); if (!curIn || inSel.value !== curIn) curIn = inSel.value; }
+    refreshRet();
     preview();
   };
   const check = () => {
@@ -505,6 +566,8 @@ function subModal(m, d, k, fp, cfg, id, commit) {
     const r = build(curIn, curOut); if (r.err) return r;
     if (curIn === curOut) return { err: 'OUTとINが同じ選手です' };
     const wi = whyNot(r.f2, cfg, curIn, r.seat, r.inStart, banned); if (wi) return { ...r, err: `${plain(cfg, curIn)} は出られません：${wi}` };
+    const ret = curRet();
+    if (ret) { const wr = whyNot(r.f2, cfg, ret.pid, r.seat, retId, banned); if (wr) return { ...r, err: `${plain(cfg, ret.pid)} は戻れません：${wr}` }; }
     if (ev && curOut !== out0) { const wo = whyNot(r.f2, cfg, curOut, r.seat, r.outStart, banned); if (wo) return { ...r, err: `${plain(cfg, curOut)} は出られません：${wo}` }; }
     const ne = newErrs(fp, r.f2, cfg, banned); if (ne.length) return { ...r, err: ne[0] };
     return r;
@@ -519,8 +582,12 @@ function subModal(m, d, k, fp, cfg, id, commit) {
   };
   const kp = bindKeypad(md, { init: Math.round((lenOf(fp) - (ev ? ev.at : fp.elapsed / 2)) / 1000), min: Math.round((lenOf(fp) - hi) / 1000), max: Math.round((lenOf(fp) - lo) / 1000), onChange: () => setTimeout(refresh) });
   bindOrig(md, kp);
-  outSel.onchange = () => { curOut = outSel.value; refresh(); };
+  outSel.onchange = () => { if (retPid === curOut) retPid = outSel.value; curOut = outSel.value; refresh(); };
   inSel.onchange = () => { curIn = inSel.value; refresh(); };
+  retOn.onchange = () => { retAt = null; refresh(); };
+  retIn.onchange = () => { retPid = retIn.value; refresh(); };
+  retT.onchange = () => { const sec = parseRem(retT.value); if (sec == null) { toast('戻った時刻は「7:30」のように入れてください'); retT.value = retAt != null ? rem(fp, retAt) : ''; return; } retAt = remToAt(fp, sec); retT.blur(); refresh(); };
+  md.querySelectorAll('[data-rs]').forEach((b) => b.onclick = () => { if (retAt == null) return; retAt = Math.max(0, Math.min(fp.elapsed, retAt + +b.dataset.rs * 1000)); retT.value = rem(fp, retAt); refresh(); });
   refresh();
   md.querySelector('[data-c]').onclick = closeModal;
   const del = md.querySelector('[data-del]');
@@ -534,7 +601,7 @@ function subModal(m, d, k, fp, cfg, id, commit) {
     const r = check(); if (r.err) return toast(r.err);
     closeModal();
     const text = ev ? `残り${rem(fp, ev.at)} ${plain(cfg, out0)} → ${plain(cfg, ev.in)} を 残り${rem(fp, r.at)} ${plain(cfg, curOut)} → ${plain(cfg, curIn)} に`
-      : `交代を追加：残り${rem(fp, r.at)} ${plain(cfg, curOut)} → ${plain(cfg, curIn)}`;
+      : `交代を追加：残り${rem(fp, r.at)} ${plain(cfg, curOut)} → ${plain(cfg, curIn)}${curRet() ? `、残り${rem(fp, curRet().at)} ${plain(cfg, curIn)} → ${plain(cfg, curRet().pid)}` : ''}`;
     commit('交代', text, () => { fp.ev = r.f2.ev; fp.lineup = r.f2.lineup; });
   };
 }

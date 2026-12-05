@@ -1717,3 +1717,9 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:2px 6px;border
 .fxmpick:has(input:checked){background:#e8f0ff;border-color:#2f6fde}
 .fxmpick:has(input:disabled){opacity:.45}
 .fxman{margin-top:12px}
+
+/* 交代を追加：この枠に戻った交代（2026-12-05） */
+.fxret{margin-top:6px;padding:10px;border:1px solid #f0c36d;border-radius:10px;background:#fffaf0;display:flex;flex-direction:column;gap:6px}
+.fxretchk{display:flex;gap:8px;align-items:flex-start;font-weight:600;font-size:14px}.fxretchk input{width:20px;height:20px;margin:0;flex:none}
+#fxRetBody{display:flex;flex-direction:column;gap:6px}#fxRetBody[hidden]{display:none}
+.fxrett{display:flex;gap:6px;align-items:center}.fxrett input{width:6em;text-align:center;font-size:22px;font-weight:700;min-height:44px}
