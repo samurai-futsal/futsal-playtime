@@ -474,3 +474,24 @@ export function entryOrder(M) {
   const fp = members.filter((p) => !isGK(cfg, p)).sort(by);
   return [...gk, ...fp];
 }
+
+// ---------- 手で記録したピリオド（2026-12-05） ----------
+// MATCH PLAY を使わずに、記録の修正から「スタメンだけの記録」を作る。交代・退場などはそのあと記録の修正で足す。
+// 時計が止まっていた時間はわからないので、時計はキックオフから終わりまでずっと動いていたことにする（ランニングタイムは出さない）。
+// 作る記録：キックオフ（manual の印）→ ストップ → ピリオド終了。後半を作って延長がない試合は「延長戦なし」も足す
+export function manualOps({ period, lineup, len, t0, noExtra = false }) {
+  const ops = [
+    { type: 'kickoff', period, lineup: lineup.slice(), len, t: t0, manual: true },
+    { type: 'stop', period, t: t0 + len },
+    { type: 'periodEnd', period, t: t0 + len + 1 },
+  ];
+  if (period === '2H' && noExtra) ops.push({ type: 'extra', yes: false, t: t0 + len + 2 });
+  return ops;
+}
+// 手で記録したピリオド：今効いているキックオフが manual の印付きのもの
+export function manualPeriods(ops, st) {
+  return PERIODS.map((p) => p.key).filter((k) => {
+    const kt = st.periods[k]?.kickT; if (kt == null) return false;
+    return (ops || []).some((o) => o.type === 'kickoff' && o.manual && o.period === k && o.t === kt);
+  });
+}

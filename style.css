@@ -1711,3 +1711,9 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:2px 6px;border
 .bktbl small{display:block;font-size:11px}
 .row.gap{gap:8px;flex-wrap:wrap;align-items:center}
 .bktbl select{min-width:4.6em;padding:4px 6px}
+.fxmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-bottom:10px}
+.fxmpick{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line,#dfe3ea);border-radius:8px;cursor:pointer;font-size:15px}
+.fxmpick input{width:20px;height:20px;margin:0}
+.fxmpick:has(input:checked){background:#e8f0ff;border-color:#2f6fde}
+.fxmpick:has(input:disabled){opacity:.45}
+.fxman{margin-top:12px}

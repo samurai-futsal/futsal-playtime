@@ -3,7 +3,7 @@
 // プレーイングタイム（試合の時計）を小さく添える。「合計出場」＝この試合の合計。色はランニングタイム用の目安（設定で変えられる）。
 import { watchOps, resyncOps, playerById, teamSettings, probeMatch, heardRev } from './store.js';
 import { replay, periodLabel, periodLen, perLen, nowElapsed, PERIODS } from './engine.js';
-import { matchModel, toRunning, playerTable, periodSig } from './model.js';
+import { matchModel, toRunning, playerTable, periodSig, manualPeriods } from './model.js';
 import { esc } from './ui.js';
 import { render } from './views.js';
 
@@ -83,6 +83,8 @@ export function vPhys(m) {
   const now = live || !lastEnd ? Date.now() : lastEnd;
   const M = matchModel(st, now, m.fix); const R = toRunning(M, st, now);
   const TP = playerTable(M), TR = playerTable(R);
+  const noRun = manualPeriods(opsC.list, st).length > 0; // 手で記録したピリオドがある試合は、ランニングタイムを「—」にする（2026-12-05）
+  const rm = (ms) => (noRun ? '—' : mmss(ms));
   stopPhysTick();
   if (live) tick = setInterval(() => { if (!location.hash.endsWith('/physical')) return stopPhysTick(); render(); }, 1000); // 数字が進むのは試合中だけ
 
@@ -121,7 +123,7 @@ export function vPhys(m) {
   const runEl = R.periods.find((p) => p.key === st.current)?.elapsed || 0;
   let state;
   if (st.matchOver) state = '<span class="phst">試合終了</span><span class="phrt">試合終了時点の数字（止まっています）</span>';
-  else if (live) state = `<span class="phper">${periodLabel(st.current)}</span><span class="phclk">残り <b>${mmssUp(len - el)}</b></span><span class="phrun ${running ? 'on' : ''}">● ${running ? '時計が動いています' : '時計が止まっています'}</span><span class="phrt">実際の経過 <b>${mmss(runEl)}</b></span>`;
+  else if (live) state = `<span class="phper">${periodLabel(st.current)}</span><span class="phclk">残り <b>${mmssUp(len - el)}</b></span><span class="phrun ${running ? 'on' : ''}">● ${running ? '時計が動いています' : '時計が止まっています'}</span><span class="phrt">実際の経過 <b>${rm(runEl)}</b></span>`;
   else if (lastEnd) state = `<span class="phst">${st.periods['1H']?.status === 'done' && st.periods['2H']?.status !== 'done' ? 'ハーフタイム' : 'ピリオドの間'}</span><span class="phrt">${[...PERIODS].reverse().find((p) => st.periods[p.key].status === 'done')?.label || ''}終了時点の数字（止まっています）</span>`;
   else state = '<span class="phst">試合前</span>';
   // 試合が終わったら、同期の表示とボタンは出さない（数字はもう動かないので。見張りも止める。2026-10-19）
@@ -140,17 +142,17 @@ export function vPhys(m) {
     <div class="phtk"><span style="left:${(OR / MAX * 100).toFixed(1)}%">${mmss(OR)}</span><span style="left:${(RD / MAX * 100).toFixed(1)}%">${mmss(RD)}</span></div>`;
   const PT = (ms, cls = '') => `<span class="ptv ${cls}">${mmss(ms)}</span>`;
   const pitchHTML = pitch.map((r) => `<div class="phpr"><div class="phnm">${badge(r.pid)}<span>${name(r.pid)}</span></div>
-      <div class="phnow"><div class="phnowh">今の出場</div><div class="phrbox ${col(r.curRun)}"><div class="lab">ランニングタイム</div><div class="phbig">${mmss(r.curRun)}</div></div>
+      <div class="phnow"><div class="phnowh">今の出場</div><div class="phrbox ${col(r.curRun)}"><div class="lab">ランニングタイム</div><div class="phbig">${rm(r.curRun)}</div></div>
         <div class="phpt"><div class="lab">プレーイングタイム</div>${PT(r.curPlay, 'l')}</div></div>
       <div class="phbw">${bar(r.curRun)}</div>
-      <div class="phtot"><div class="lab">合計出場</div><div class="phmid">${mmss(r.totRun)}</div>${PT(r.totPlay, 'm')}</div></div>`).join('')
-    + gks.map((r) => `<div class="phgk">${badge(r.pid)}<span class="phgkn">${name(r.pid)}</span><span class="phgkc"><span class="lab">今の出場</span><b class="phrbox sm">${mmss(r.curRun)}</b>${PT(r.curPlay, 's')}</span><span class="phgkc"><span class="lab">合計出場</span><b>${mmss(r.totRun)}</b>${PT(r.totPlay, 's')}</span></div>`).join('')
+      <div class="phtot"><div class="lab">合計出場</div><div class="phmid">${rm(r.totRun)}</div>${PT(r.totPlay, 'm')}</div></div>`).join('')
+    + gks.map((r) => `<div class="phgk">${badge(r.pid)}<span class="phgkn">${name(r.pid)}</span><span class="phgkc"><span class="lab">今の出場</span><b class="phrbox sm">${rm(r.curRun)}</b>${PT(r.curPlay, 's')}</span><span class="phgkc"><span class="lab">合計出場</span><b>${rm(r.totRun)}</b>${PT(r.totPlay, 's')}</span></div>`).join('')
     || `<p class="mu pad">${!live && !lastEnd && !st.matchOver ? '試合開始前です' : 'ピッチに選手がいません（ピリオドの間）'}</p>`;
   const benchHTML = (bench.length ? `<div class="phbr phbh"><span></span><span class="${benchSort.startsWith('rest') ? 'on' : ''}">休み${benchSort === 'rest-desc' ? ' ▼' : benchSort === 'rest-asc' ? ' ▲' : ''}</span><span>前回の出場</span><span class="${benchSort.startsWith('tot') ? 'on' : ''}">合計出場${benchSort === 'tot-desc' ? ' ▼' : benchSort === 'tot-asc' ? ' ▲' : ''}</span></div>` : '')
     + bench.map((r) => `<div class="phbr"><div class="phnm">${badge(r.pid)}<span>${name(r.pid)}</span></div>
       <div><span class="phrbox rest">${mmss(r.rest)}</span></div>
-      <div class="phpair"><b>${mmss(r.lastRun)}</b>${PT(r.lastPlay, 's')}</div>
-      <div class="phpair"><b>${mmss(r.totRun)}</b>${PT(r.totPlay, 's')}</div></div>`).join('')
+      <div class="phpair"><b>${rm(r.lastRun)}</b>${PT(r.lastPlay, 's')}</div>
+      <div class="phpair"><b>${rm(r.totRun)}</b>${PT(r.totPlay, 's')}</div></div>`).join('')
     + (ejected.length ? `<div class="phun"><span class="phunl">退場</span>${ejected.map((r) => `<span class="phchip">${badge(r.pid)}${name(r.pid)}</span>`).join('')}</div>` : '')
     + (unused.length ? `<div class="phun"><span class="phunl">まだ出ていない</span>${unused.map((r) => `<span class="phchip">${badge(r.pid)}${name(r.pid)}</span>`).join('')}</div>` : '');
 

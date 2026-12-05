@@ -2,10 +2,10 @@
 // (match.fix) and adds one history line to fixlog with the state just before it, so 「1つ戻す」 and the
 // history's 「ここに戻す」 work on any device (also recorded at once). No draft, no save button. The MATCH PLAY op log is never changed:
 // the review and analysis use the saved correction instead of the MATCH PLAY record for that period.
-import { S as D, playerById, opts, put, teamPath, watchOps, watchFixLog, addFixLog, updFixLog, teamSettings, watchEvents } from './store.js';
+import { S as D, playerById, opts, put, teamPath, addOp, watchOps, watchFixLog, addFixLog, updFixLog, teamSettings, watchEvents } from './store.js';
 import { recheckEvents, ensureChecks } from './evinput.js';
 import { replay, periodLen, perLen, PERIODS, periodLabel } from './engine.js';
-import { replayToFix, seatWalk, fixData, checkFix, periodSig, basisOk, newEvId, matchModel, whyNot, toRunning, playerTable } from './model.js';
+import { replayToFix, seatWalk, fixData, checkFix, periodSig, basisOk, newEvId, matchModel, whyNot, toRunning, playerTable, manualOps, manualPeriods } from './model.js';
 import { $, esc, openModal, closeModal, confirmBox, toast, optionTags } from './ui.js';
 import { keypadHTML, bindKeypad } from './keypad.js';
 import { render, setLeaveGuard } from './views.js';
@@ -59,6 +59,53 @@ function writeState(m, state, origin = false, infoKeys = INFO_KEYS) {
   if (ctx.st) { const evC = watchEvents(m.id); if (evC.ready) recheckEvents(m, matchModel(ctx.st, Date.now(), m.fix), evC.list); }
 }
 
+// ---------- 手で記録する（2026-12-05）：MATCH PLAY を使わなかったピリオドの記録を作る ----------
+// 時刻は「今からピリオドの長さだけ前にキックオフ」にする（記録の時刻が先の時刻にならないように）
+// 作れるのは、記録がない（MATCH PLAYでも手でも）ピリオド。試合中のピリオドがあるときは作らない。延長は延長がある試合だけ
+function manualCands(m, st) {
+  if (PERIODS.some((p) => st.periods[p.key].status === 'live')) return [];
+  return PERIODS.filter((p) => st.periods[p.key].status === 'none' && (!p.extra || m.times?.extra)).map((p) => p.key);
+}
+function bindMan(root, m) {
+  root.querySelectorAll('[data-man]').forEach((b) => b.onclick = () => manualForm(m, b.dataset.man));
+}
+function manualForm(m, k) {
+  const mem = m.members || {};
+  const ids = Object.keys(mem).sort((a, b) => (parseInt(mem[a].no, 10) || 999) - (parseInt(mem[b].no, 10) || 999));
+  const lab = (pid) => `<span class="no ${mem[pid].pos === 'GK' ? 'gk' : 'fp'}">${esc(mem[pid].no ?? '?')}</span> ${esc(playerById(pid)?.last || '')}`;
+  if (ids.length < 5) return toast('試合メンバーが5人そろっていません。先に試合メンバーを決めてください');
+  const gks = ids.filter((p) => mem[p].pos === 'GK');
+  const lenMin = PERIODS.find((p) => p.key === k)?.extra ? (m.times?.extraHalf || 5) : (m.times?.half || 20);
+  const md = openModal(`<h2>${periodLabel(k)}を手で記録する</h2><div class="mbody">
+    <p class="mu">${periodLabel(k)}（${lenMin}:00）のスタメンを選んでください。交代・退場・パワープレーは、作ったあとに記録の修正で足します。</p>
+    <h3 class="h">GK（1人）</h3><div class="fxmgrid">${(gks.length ? gks : ids).map((p) => `<label class="fxmpick"><input type="radio" name="mgk" value="${p}" ${gks.length === 1 && p === gks[0] ? 'checked' : ''}>${lab(p)}</label>`).join('')}</div>
+    <h3 class="h">FP（4人）</h3><div class="fxmgrid" id="mfp">${ids.filter((p) => mem[p].pos !== 'GK' || !gks.length).map((p) => `<label class="fxmpick" data-p="${p}"><input type="checkbox" value="${p}">${lab(p)}</label>`).join('')}</div>
+    <p class="mu sm" id="mcnt"></p>
+  </div><div class="mfoot"><button class="btn" data-c>やめる</button><button class="btn pri" data-s disabled>記録を作る</button></div>`, { wide: true });
+  const go = md.querySelector('[data-s]');
+  const upd = () => {
+    const gk = md.querySelector('input[name=mgk]:checked')?.value;
+    md.querySelectorAll('#mfp label').forEach((l) => { const hide = l.dataset.p === gk; l.style.display = hide ? 'none' : ''; if (hide) l.querySelector('input').checked = false; });
+    const fps = [...md.querySelectorAll('#mfp input:checked')].map((x) => x.value);
+    md.querySelectorAll('#mfp input:not(:checked)').forEach((x) => { x.disabled = fps.length >= 4; });
+    md.querySelector('#mcnt').textContent = `GK ${gk ? 1 : 0}人・FP ${fps.length}人を選んでいます`;
+    go.disabled = !(gk && fps.length === 4);
+    return { gk, fps };
+  };
+  md.addEventListener('change', upd); upd();
+  md.querySelector('[data-c]').onclick = closeModal;
+  go.onclick = () => {
+    const { gk, fps } = upd(); if (!gk || fps.length !== 4) return;
+    const ops = manualOps({ period: k, lineup: [gk, ...fps], len: lenMin * 60000, t0: Date.now() - lenMin * 60000 - 5000, noExtra: !m.times?.extra });
+    for (const o of ops) addOp(m.id, o);
+    if (m.status !== 'playing' && m.status !== 'done') put(teamPath('matches', m.id), { status: 'done' });
+    closeModal();
+    ui.period = k; ui.tab = 'sub';
+    toast(`${periodLabel(k)}の記録を作りました。「＋ 交代を追加」で交代を入れてください`);
+    render();
+  };
+}
+
 // ---------- view ----------
 // 交代の修正に合わせて時計の記録も直したとき（2026-10-16 決定）、何を直したかを上に出す
 const hms = (w) => { const d = new Date(w); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; };
@@ -86,9 +133,12 @@ export function vFix(m) {
   const keys = PERIODS.map((p) => p.key).filter((k) => d.periods[k]);
   const live = PERIODS.find((p) => st.periods[p.key].status === 'live');
   const crumb = `<div class="crumb"><a class="btn sm mpback" href="#/m/${m.id}">‹ 試合ページ</a><a href="#/m/${m.id}">vs ${esc(m.opponent)}</a> › 記録の修正</div>`;
+  const canMan = manualCands(m, st);
   if (!keys.length) {
-    return { active: 'acts', html: `${crumb}<h1>記録の修正</h1><div class="card empty">終わったピリオドがまだありません。${live ? `${periodLabel(live.key)}が終わると直せるようになります（ハーフタイムに前半を直すこともできます）。` : 'MATCH PLAYで記録したピリオドが終わると、ここで直せます。'}</div>` };
+    return { active: 'acts', html: `${crumb}<h1>記録の修正</h1><div class="card empty">${live ? `終わったピリオドがまだありません。${periodLabel(live.key)}が終わると直せるようになります（ハーフタイムに前半を直すこともできます）。` : 'MATCH PLAYの記録がまだありません。'}</div>
+      ${canMan.length ? `<div class="card fxman"><h2 class="h">手で記録する</h2><p class="mu">MATCH PLAYを使わなかったピリオドは、ここで記録を作れます。スタメンの5人を選ぶと、交代なしの記録ができます。そのあと「＋ 交代を追加」で交代を、退場・パワープレーもそれぞれのタブで足していきます。</p><p class="mu sm">時計が止まっていた時間はわからないので、手で記録したピリオドはランニングタイムを出しません。</p><div class="row">${canMan.map((x) => `<button class="btn pri" data-man="${x}">${periodLabel(x)}を手で記録する</button>`).join('')}</div></div>` : ''}`, bind: (root) => bindMan(root, m) };
   }
+
   if (!keys.includes(ui.period)) ui.period = keys[0];
   const k = ui.period; const fp = d.periods[k];
   const errs = keys.flatMap((x) => checkFix(d.periods[x], cfg, `${periodLabel(x)}：`, bannedBefore(d, x)));
@@ -97,7 +147,8 @@ export function vFix(m) {
 
   const head = `<div class="fxhead">
     <div class="fxper">${keys.map((x) => `<button class="btn ${x === k ? 'pri' : ''}" data-per="${x}">${periodLabel(x)}</button>`).join('')}
-      ${live ? `<span class="mu">${periodLabel(live.key)}は試合中のため、終わってから直せます</span>` : ''}</div>
+      ${live ? `<span class="mu">${periodLabel(live.key)}は試合中のため、終わってから直せます</span>` : ''}${canMan.map((x) => `<button class="btn" data-man="${x}">＋ ${periodLabel(x)}を手で記録</button>`).join('')}
+      ${manualPeriods(opsC.list, st).includes(k) ? '<span class="tag">手で記録</span>' : ''}</div>
     <div class="fxsave"><button class="btn" id="fxUndo" ${canUndo ? '' : 'disabled'}>↶ 1つ戻す</button><button class="btn dangerline" data-goto="origin" ${activeSteps(m).length || legacyInEffect(m) ? '' : 'disabled'}>MATCH PLAYの記録に戻す</button></div></div>
     ${stale.length ? `<div class="fxwarn">MATCH PLAYの記録があとから変わったため（リセットなど）、${stale.join('・')}の修正は使われていません。もう一度直してください。</div>` : ''}
     ${clockNote(m, st, sig, k)}
@@ -109,7 +160,7 @@ export function vFix(m) {
   return {
     active: 'acts',
     html: `${crumb}<h1>記録の修正</h1><p class="mu">交代・退場などの直しは「反映」を押した時点で、スタメンと試合情報は変えた時点で試合の記録になり、マッチレビューと分析にすぐ反映されます。「1つ戻す」も押した時点で記録に反映されます。時刻は残り時間（スコアボードと同じ）で、経過時間を小さく添えています。</p>${head}<div class="fxbody">${body}</div>`,
-    bind: (root) => bindFix(root, m, d, k, cfg, st, sig),
+    bind: (root) => { bindFix(root, m, d, k, cfg, st, sig); bindMan(root, m); },
   };
 }
 
