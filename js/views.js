@@ -21,12 +21,13 @@ import { vReport } from './report.js';
 import { vGuide } from './guide.js';
 import { vDatasheet } from './dsview.js';
 import { vPhys, stopPhysTick } from './viewer.js';
+import { parseRoster } from './bulkplayers.js';
 import { $, $$, esc, fmtDate, fmtShort, no, openModal, closeModal, confirmBox, confirmTwice, toast, formVals, optionTagsId } from './ui.js';
 export { promptBackup }; // 試合が終わったときのバックアップのお知らせ（matchplay.js から呼ぶ）
 
 let ctx = null; // { fb, user, appVersion, swReg }
 // アプリのファイル（sw.js の SHELL と同じ。更新の確認で、この端末のファイルが公開中のものと同じか比べる）
-const SHELL_FILES = ['index.html', 'style.css', 'app.js', 'js/store.js', 'js/ui.js', 'js/views.js', 'js/engine.js', 'js/matchplay.js', 'js/model.js', 'js/review.js', 'js/keypad.js', 'js/fix.js', 'js/events.js', 'js/evinput.js', 'js/viewer.js', 'js/teamstats.js', 'js/stats.js', 'js/review58.js', 'js/analysis.js', 'js/sportscode.js', 'js/scview.js', 'js/scimport.js', 'js/scimportview.js', 'js/xlsx.js', 'js/datasheet.js', 'js/dsview.js', 'js/report.js', 'js/guide.js', 'js/options.js', 'js/backup.js', 'js/restoreplan.js', 'js/pdfsave.js', 'js/bigview.js', 'js/rowtip.js', 'js/precord.js', 'js/advice.js', 'js/mpick.js', 'js/flags.js', 'js/court.js', 'js/vsync.js', 'js/scplay.js', 'js/fresh.js', 'js/scfix.js', 'vendor/html2canvas.min.js', 'img/jfa.webp', 'img/wave.jpg', 'img/jpn-wm1.png', 'img/jpn-wm2.png'];
+const SHELL_FILES = ['index.html', 'style.css', 'app.js', 'js/store.js', 'js/ui.js', 'js/views.js', 'js/engine.js', 'js/matchplay.js', 'js/model.js', 'js/review.js', 'js/keypad.js', 'js/fix.js', 'js/events.js', 'js/evinput.js', 'js/viewer.js', 'js/teamstats.js', 'js/stats.js', 'js/review58.js', 'js/analysis.js', 'js/sportscode.js', 'js/scview.js', 'js/scimport.js', 'js/scimportview.js', 'js/xlsx.js', 'js/datasheet.js', 'js/dsview.js', 'js/report.js', 'js/guide.js', 'js/options.js', 'js/backup.js', 'js/restoreplan.js', 'js/pdfsave.js', 'js/bigview.js', 'js/rowtip.js', 'js/precord.js', 'js/advice.js', 'js/mpick.js', 'js/flags.js', 'js/court.js', 'js/vsync.js', 'js/scplay.js', 'js/fresh.js', 'js/scfix.js', 'js/bulkplayers.js', 'vendor/html2canvas.min.js', 'img/jfa.webp', 'img/wave.jpg', 'img/jpn-wm1.png', 'img/jpn-wm2.png'];
 const FB_FILES = ['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js'].map((f) => 'https://www.gstatic.com/firebasejs/10.12.2/' + f);
 export function startApp(c) {
   ctx = c;
@@ -287,15 +288,63 @@ function vPlayers(r) {
   };
   const nFormer = S.players.filter((p) => p.status === 'former').length;
   return {
-    html: `<div class="row between"><h1>選手</h1><button class="btn pri" id="btnAddP">＋ 選手を登録</button></div>
+    html: `<div class="row between"><h1>選手</h1><div class="row gap"><button class="btn" id="btnBulkP">まとめて登録</button><button class="btn pri" id="btnAddP">＋ 選手を登録</button></div></div>
     <div class="seg"><a class="${tab === 'active' ? 'on' : ''}" href="#/players">在籍</a><a class="${tab === 'former' ? 'on' : ''}" href="#/players/former">過去所属（${nFormer}）</a></div>
     <p class="mu">GKとFPに分けて、ふりがな順に並べます。${tab === 'former' ? '過去所属の選手は招集の候補に出ませんが、過去の試合の記録には残ります。' : ''}</p>
     ${sec('GK')}${sec('FP')}`,
     bind(root) {
       $('#btnAddP').onclick = () => playerForm(null);
+      $('#btnBulkP').onclick = () => bulkForm();
       root.addEventListener('click', (e) => { if (e.target.closest('a')) return; const b = e.target.closest('[data-edit]'); if (b) playerForm(playerById(b.dataset.edit)); });
     },
   };
+}
+// まとめて登録（2026-12-05）：JFA などのメンバー表を貼り付けて、まだ登録していない選手だけを一度に登録する
+function bulkForm() {
+  let rows = [];
+  const m = openModal(`<h2>選手をまとめて登録</h2><div class="mbody">
+    <p class="mu">JFAなどのページのメンバー表を、なぞって選んでコピーし、下に貼り付けてください。GK・FPの見出し、所属、生年月日などが入っていてもかまいません（スタッフは読みません）。</p>
+    <textarea id="bkText" rows="7" placeholder="例：&#10;GK&#10;関口 優志　セキグチ ユウシ　名古屋オーシャンズ&#10;FP&#10;清水 和也　SHIMIZU Kazuya　名古屋オーシャンズ"></textarea>
+    <div class="row gap mt"><button class="btn pri" id="bkRead">読み取る</button><span class="mu" id="bkSum"></span></div>
+    <div id="bkList"></div>
+  </div><div class="mfoot"><button class="btn" data-c>やめる</button><button class="btn pri" data-s disabled>登録する</button></div>`, { wide: true });
+  const list = m.querySelector('#bkList'), go = m.querySelector('[data-s]');
+  const stTxt = { new: '新しい選手', former: '過去所属 → 在籍に戻す', exists: '登録済み' };
+  const count = () => { const n = rows.filter((r) => r.on).length; go.disabled = !n; go.textContent = n ? `${n}人を登録する` : '登録する'; };
+  const draw = () => {
+    const nNew = rows.filter((r) => r.state === 'new').length, nF = rows.filter((r) => r.state === 'former').length, nE = rows.filter((r) => r.state === 'exists').length;
+    m.querySelector('#bkSum').textContent = rows.length ? `${rows.length}人を読み取りました（新しい選手 ${nNew}人${nF ? `・過去所属 ${nF}人` : ''}・登録済み ${nE}人）` : '';
+    list.innerHTML = !rows.length ? '' : `<p class="mu">登録する選手にチェックを付けてください。名前・ふりがな・GK/FPは、ここで直せます。<b>ローマ字から作ったふりがな</b>（黄色）は、のばす音（ゆう・おう）が抜けていることがあるので確かめてください。</p>
+      <div class="bkwrap"><table class="bktbl"><thead><tr><th></th><th>GK/FP</th><th>姓</th><th>名</th><th>ふりがな</th><th>今のアプリ</th></tr></thead><tbody>${rows.map((r, i) => r.state === 'exists'
+        ? `<tr class="bkdone"><td></td><td>${r.pos}</td><td>${esc(r.last)}</td><td>${esc(r.first)}</td><td>${esc(r.kana)}</td><td>登録済み${r.posDiff ? `<small>（アプリでは${r.posDiff}）</small>` : ''}</td></tr>`
+        : `<tr data-i="${i}"><td><input type="checkbox" data-k="on" ${r.on ? 'checked' : ''} aria-label="登録する"></td>
+          <td><select data-k="pos"><option ${r.pos === 'GK' ? 'selected' : ''}>GK</option><option ${r.pos !== 'GK' ? 'selected' : ''}>FP</option></select></td>
+          <td><input data-k="last" value="${esc(r.last)}" ${r.state === 'former' ? 'disabled' : ''}></td><td><input data-k="first" value="${esc(r.first)}" ${r.state === 'former' ? 'disabled' : ''}></td>
+          <td><input data-k="kana" class="${r.fromRoma ? 'bkroma' : ''}" value="${esc(r.kana)}" placeholder="ふりがな" ${r.state === 'former' ? 'disabled' : ''}></td><td class="${r.state === 'new' ? 'bknew' : ''}">${stTxt[r.state]}</td></tr>`).join('')}</tbody></table></div>`;
+    count();
+  };
+  m.querySelector('#bkRead').onclick = () => {
+    rows = parseRoster(m.querySelector('#bkText').value, S.players).map((r) => ({ ...r, on: r.state !== 'exists' }));
+    if (!rows.length) toast('選手を読み取れませんでした。GK・FPの見出しやポジションが入るように選んでコピーしてください');
+    draw();
+  };
+  list.addEventListener('input', (e) => {
+    const tr = e.target.closest('tr[data-i]'); if (!tr) return; const r = rows[+tr.dataset.i], k = e.target.dataset.k;
+    if (k === 'on') r.on = e.target.checked; else r[k] = e.target.value.trim();
+    if (k === 'kana') { r.fromRoma = false; e.target.classList.remove('bkroma'); }
+    count();
+  });
+  m.querySelector('[data-c]').onclick = closeModal;
+  go.onclick = () => {
+    const sel = rows.filter((r) => r.on);
+    if (sel.some((r) => !r.last)) return toast('姓が空の選手がいます');
+    for (const r of sel) {
+      if (r.state === 'former') put(teamPath('players', r.pid), { status: 'active', pos: r.pos });
+      else put(teamPath('players', newId()), { last: r.last, first: r.first, kana: r.kana, pos: r.pos, colorTimer: null, status: 'active', deleted: false, createdAt: now() });
+    }
+    closeModal(); toast(`${sel.length}人を登録しました`);
+  };
+  setTimeout(() => m.querySelector('#bkText')?.focus(), 50);
 }
 function playerForm(p) {
   const isNew = !p; p = p || { pos: 'FP', status: 'active' };

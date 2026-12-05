@@ -1696,3 +1696,18 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:2px 6px;border
 .sffh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sffh .btn{margin-left:auto}
 .sfas{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px;font-size:13px}.sfa select{width:auto}
 .sfch{border:2px solid #E8A33A}
+
+/* 選手のまとめて登録（2026-12-05） */
+#bkText{width:100%;font-size:14px}
+.bkwrap{overflow-x:auto;margin-top:8px}
+.bktbl{border-collapse:collapse;width:100%;font-size:14px}
+.bktbl th,.bktbl td{padding:4px 6px;border-bottom:1px solid var(--line,#e3e6ee);text-align:left;white-space:nowrap}
+.bktbl input:not([type=checkbox]){width:100%;min-width:6em;padding:4px 6px}
+.bktbl input[data-k=kana]{min-width:10em}
+.bktbl input[type=checkbox]{width:20px;height:20px}
+.bktbl .bkroma{background:#fff6cc}
+.bktbl .bknew{color:#1a7f37;font-weight:600}
+.bktbl tr.bkdone td{color:#999}
+.bktbl small{display:block;font-size:11px}
+.row.gap{gap:8px;flex-wrap:wrap;align-items:center}
+.bktbl select{min-width:4.6em;padding:4px 6px}
