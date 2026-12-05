@@ -19,6 +19,7 @@ export const DEFAULT_TIMES = { half: 20, extra: false, extraHalf: 5 };
 
 let F = null; // { fsM, db }
 const listeners = new Set();
+import { shortNameMap } from './bulkplayers.js';
 export const S = {
   ready: { global: false, teams: false, team: false },
   global: null,          // { activityTypes:[{id,name,hidden,order}], ... }（options.js）
@@ -195,6 +196,13 @@ export function moveOption(k, from, to) {
 export const optName = (k, id) => (S.global?.[k] || []).find((o) => o.id === id)?.name || '';
 export { OPT_KEYS };
 export const playerById = (id) => S.players.find((p) => p.id === id);
+// 画面に出す短い名前：同じ姓の選手がいるときは名の1文字目を添える（中村 健）。選手の一覧が変わったときだけ作り直す
+let snCache = { list: null, map: new Map() };
+export const shortName = (id) => {
+  if (!id) return '';
+  if (snCache.list !== S.players) snCache = { list: S.players, map: shortNameMap(S.players) };
+  return snCache.map.get(id) ?? '';
+};
 export const activityById = (id) => S.activities.find((a) => a.id === id);
 export const matchById = (id) => S.matches.find((m) => m.id === id);
 export const playerName = (p) => (p ? `${p.last || ''} ${p.first || ''}`.trim() : '（不明な選手）');

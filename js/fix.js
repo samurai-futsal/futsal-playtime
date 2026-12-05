@@ -2,7 +2,7 @@
 // (match.fix) and adds one history line to fixlog with the state just before it, so 「1つ戻す」 and the
 // history's 「ここに戻す」 work on any device (also recorded at once). No draft, no save button. The MATCH PLAY op log is never changed:
 // the review and analysis use the saved correction instead of the MATCH PLAY record for that period.
-import { S as D, playerById, opts, put, teamPath, addOp, watchOps, watchFixLog, addFixLog, updFixLog, teamSettings, watchEvents } from './store.js';
+import { shortName, S as D, playerById, opts, put, teamPath, addOp, watchOps, watchFixLog, addFixLog, updFixLog, teamSettings, watchEvents } from './store.js';
 import { recheckEvents, ensureChecks } from './evinput.js';
 import { replay, periodLen, perLen, PERIODS, periodLabel } from './engine.js';
 import { replayToFix, seatWalk, fixData, checkFix, periodSig, basisOk, newEvId, matchModel, whyNot, toRunning, playerTable, manualOps, manualPeriods } from './model.js';
@@ -72,7 +72,7 @@ function bindMan(root, m) {
 function manualForm(m, k) {
   const mem = m.members || {};
   const ids = Object.keys(mem).sort((a, b) => (parseInt(mem[a].no, 10) || 999) - (parseInt(mem[b].no, 10) || 999));
-  const lab = (pid) => `<span class="no ${mem[pid].pos === 'GK' ? 'gk' : 'fp'}">${esc(mem[pid].no ?? '?')}</span> ${esc(playerById(pid)?.last || '')}`;
+  const lab = (pid) => `<span class="no ${mem[pid].pos === 'GK' ? 'gk' : 'fp'}">${esc(mem[pid].no ?? '?')}</span> ${esc(shortName(pid))}`;
   if (ids.length < 5) return toast('試合メンバーが5人そろっていません。先に試合メンバーを決めてください');
   const gks = ids.filter((p) => mem[p].pos === 'GK');
   const lenMin = PERIODS.find((p) => p.key === k)?.extra ? (m.times?.extraHalf || 5) : (m.times?.half || 20);
@@ -169,8 +169,8 @@ const lenOf = (fp) => fp.len || fp.elapsed;
 const rem = (fp, at) => mmss(lenOf(fp) - at);
 const remEl = (fp, at) => `<b>${rem(fp, at)}</b><small>（経過 ${mmss(at)}）</small>`;
 function badge(cfg, pid) { const mm = cfg.members?.[pid] || {}; return pid ? `<span class="no ${mm.pos === 'GK' ? 'gk' : 'fp'}">${esc(mm.no ?? '?')}</span>` : ''; }
-function nm(cfg, pid) { return pid ? `${badge(cfg, pid)} ${esc(playerById(pid)?.last || '')}` : '<span class="mu">空席</span>'; }
-function plain(cfg, pid) { return pid ? `${cfg.members?.[pid]?.no ?? '?'} ${playerById(pid)?.last || ''}` : '空席'; }
+function nm(cfg, pid) { return pid ? `${badge(cfg, pid)} ${esc(shortName(pid))}` : '<span class="mu">空席</span>'; }
+function plain(cfg, pid) { return pid ? `${cfg.members?.[pid]?.no ?? '?'} ${shortName(pid)}` : '空席'; }
 function outOf(fp, ev) { const w = seatWalk(fp)[ev.seat].segs.find((g) => g.endEv === ev.id); return w ? w.pid : null; }
 // 同じ場所の記録を、出場の並び（時刻、同じ秒は記録の順）で並べたもの。同じ秒の交代が2つあっても前後が分かる（記12）
 function seatOrder(fp, seat) { return fp.ev.filter((e) => e.seat === seat).sort((a, b) => a.at - b.at); }

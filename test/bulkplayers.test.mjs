@@ -1,5 +1,5 @@
 // 選手の「まとめて登録」：貼り付けたメンバー表の読み取り（js/bulkplayers.js）
-import { parseRoster, roma2hira, nameKey } from '../js/bulkplayers.js';
+import { parseRoster, roma2hira, nameKey, shortNameMap } from '../js/bulkplayers.js';
 let pass = 0, fail = 0;
 const eq = (name, a, b) => { const A = JSON.stringify(a), B = JSON.stringify(b); if (A === B) pass++; else { fail++; console.log('NG', name, '\n  got ', A, '\n  want', B); } };
 const pick = (rows) => rows.map((r) => [r.pos, r.last, r.first, r.kana]);
@@ -53,5 +53,14 @@ eq('roma', ['Shimizu', 'Kazuya', 'Tsutsumi', 'Yuta', 'Kanazawa', 'Hattori', 'Hon
 eq('roma foreign', roma2hira('Guilherme'), null);
 eq('key', nameKey('髙橋　裕大'), nameKey('高橋裕大'));
 
+// 7. 画面に出す短い名前：同じ姓は名の1文字目、1文字目も同じなら名をすべて。消した選手は数えない
+{
+  const sn = shortNameMap([
+    { id: 'n1', last: '中村', first: '健太' }, { id: 'n2', last: '中村', first: '翔' }, { id: 's1', last: '清水', first: '和也' },
+    { id: 'k1', last: '金澤', first: '空' }, { id: 'k2', last: '金沢', first: '空也' }, { id: 'd1', last: '清水', first: '誠', deleted: true },
+    { id: 'm1', last: '森', first: '' }, { id: 'm2', last: '森', first: '大輔' },
+  ]);
+  eq('short', ['n1', 'n2', 's1', 'k1', 'k2', 'd1', 'm1', 'm2'].map((x) => sn.get(x)), ['中村 健', '中村 翔', '清水', '金澤 空', '金沢 空也', '清水 誠', '森', '森 大']);
+}
 console.log(`bulkplayers: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

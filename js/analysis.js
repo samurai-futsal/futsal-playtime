@@ -1,7 +1,7 @@
 // 分析画面（spec 9章「集計画面の構成」）。⑤-1：試合の選び方・出場時間・スタッツ。
 // マッチレビューと同じ記録から同じ計算で作るので、数字は必ず一致する。
 // 画面全体はスクロールせず、選手の表の中だけをスクロールする（条件を切り替えて見比べる画面のため）。
-import { S, watchOps, watchEvents, opts, teamSettings, playerById, activityById, matchStatus } from './store.js';
+import { shortName, S, watchOps, watchEvents, opts, teamSettings, playerById, activityById, matchStatus } from './store.js';
 import { periodLabel } from './engine.js';
 import { modelOf, playerTable, entryOrder } from './model.js';
 import { teamStats, playerDetail, addInto, blankDetail, FSP_KEYS, ZONE_KEYS, ppWindows, windowsOf, clipModel, winTest, ppTime, setSplit, asOfLabel } from './teamstats.js';
@@ -347,7 +347,7 @@ function cellFns(ctx) {
 }
 const badge = (ctx, pid) => `<span class="no ${ctx.pos[pid] === 'GK' ? 'gk' : 'fp'}">${esc(ctx.no[pid] ?? '')}</span>`;
 // 過去所属（移籍・退団）の選手には小さな印を付ける（spec 13章「集計では『過去所属』と印を付ける」）
-const lastN = (pid) => esc(playerById(pid)?.last || '');
+const lastN = (pid) => esc(shortName(pid));
 const name = (pid) => lastN(pid) + (playerById(pid)?.status === 'former' ? '<span class="anpast">過去所属</span>' : '');
 
 // 列の定義で表を作る：cols=[{k, h, v(d,pid)→数値, f(数値,d)→表示, tot(team)→表示, grp}]
@@ -366,7 +366,7 @@ function table(ctx, cols, { note = '' } = {}) {
     return `<tr class="${d.time ? '' : 'zero'} ${low && d.time ? 'low' : ''}"><td class="apl"><span class="pnm">${badge(ctx, pid)}<span>${name(pid)}</span></span></td>${cols.map((c) => `<td class="${c.cls || ''} ${c.pm && low ? 'ref' : ''}">${c.f(c.v(d, pid), d)}</td>`).join('')}</tr>`;
   }).join('');
   const tot = `<tr class="tot"><td class="apl">チーム合計</td>${cols.map((c) => `<td class="${c.cls || ''}">${c.tot ? c.tot(ctx.team) : ''}</td>`).join('')}</tr>`;
-  const nmw = Math.max(2, ...list.map((pid) => (playerById(pid)?.last || '').length + (playerById(pid)?.status === 'former' ? 3 : 0)));
+  const nmw = Math.max(2, ...list.map((pid) => (shortName(pid)).length + (playerById(pid)?.status === 'former' ? 3 : 0)));
   return `<div class="antbl"><table class="antb anauto" data-nmx="1.33" style="--nmw:${nmw}"><thead>${hasGrp ? `<tr class="grp"><th></th>${groups.map((g) => `<th colspan="${g.n}" class="${g.g ? 'g' : ''}">${g.g}</th>`).join('')}</tr>` : ''}<tr><th class="srt apl ${A.sort.col ? '' : 'on'}" data-sort="">選手<i>${A.print ? '' : A.sort.col ? '⇅' : '背番号順'}</i></th>${th}</tr></thead><tbody>${rows}</tbody><tfoot>${tot}</tfoot></table></div>
     <p class="anhint">${note}${note ? '　' : ''}薄い数字＝出場時間が${mmss(ref())}未満で参考値。${A.print ? 'GKは一番下。' : '見出しを押すと並べ替え（多い順 → 少ない順）、GKはいつも一番下。'}</p>`;
 }
@@ -528,7 +528,7 @@ function locTab(ctx) {
   if (!ctx.hasEv) return '<div class="card empty">選んだ試合にはイベントが入力されていません。</div>';
   const multi = ctx.ok.length > 1;
   const evT = (x, e) => `${multi ? `${fmtShort(x.m.date)} vs ${x.m.opponent || ''}　` : ''}${x.M.periods.find((p) => p.key === e.period)?.label || ''} ${mmss(e.at)}`;
-  const nm = (pid) => (pid && pid !== OPP_OG && pid !== UNKNOWN ? `${ctx.no[pid] ?? ''} ${playerById(pid)?.last || ''}`.trim() : '');
+  const nm = (pid) => (pid && pid !== OPP_OG && pid !== UNKNOWN ? `${ctx.no[pid] ?? ''} ${shortName(pid)}`.trim() : '');
   const parts = A.print ? LSUBS.map(([k]) => k) : [LSUBS.some(([k]) => k === A.lsub) ? A.lsub : 'own'];
   const keepP = A.lpid; if (A.print) A.lpid = ''; // 書き出しは全員
   let html; try { html = parts.map((k) => (k === 'rl' ? locRL(ctx, evT, nm) : locShots(ctx, k === 'own', evT, nm))).join(''); } finally { A.lpid = keepP; }
@@ -539,7 +539,7 @@ function locTab(ctx) {
 function locPick(ctx, pids) {
   if (A.print) return '';
   if (A.lpid && !pids.includes(A.lpid)) A.lpid = '';
-  return `<label class="anlpick">選手 <select id="anLocP"><option value="">全員</option>${ctx.pids.filter((p) => pids.includes(p)).map((p) => `<option value="${p}" ${A.lpid === p ? 'selected' : ''}>${esc(String(ctx.no[p] ?? ''))} ${esc(playerById(p)?.last || '')}</option>`).join('')}</select></label>`;
+  return `<label class="anlpick">選手 <select id="anLocP"><option value="">全員</option>${ctx.pids.filter((p) => pids.includes(p)).map((p) => `<option value="${p}" ${A.lpid === p ? 'selected' : ''}>${esc(String(ctx.no[p] ?? ''))} ${esc(shortName(p))}</option>`).join('')}</select></label>`;
 }
 function locShots(ctx, own, evT, nm) {
   const all = [];
@@ -717,7 +717,7 @@ function bindAnalysis(root) {
     const info = root.querySelector('#paceInfo');
     svg.querySelectorAll('.on').forEach((x) => x.classList.remove('on'));
     if (bin) { const on = new Set(bin.dataset.on.split(',')); bin.classList.add('on'); svg.querySelectorAll('[data-prow]').forEach((g) => g.classList.toggle('on', on.has(g.dataset.prow))); if (info) info.textContent = `${bin.dataset.bin} にピッチにいた選手を黄色にしています（もう一度押すと戻ります）`; if (paceSel === bin.dataset.bin) { svg.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); paceSel = null; if (info) info.textContent = ''; } else paceSel = bin.dataset.bin; }
-    else if (nmEl) { const pid = nmEl.dataset.pname; if (paceSel === pid) { paceSel = null; if (info) info.textContent = ''; return; } paceSel = pid; svg.querySelector(`[data-prow="${pid}"]`)?.classList.add('on'); svg.querySelectorAll('.pbin').forEach((b) => b.classList.toggle('on', b.dataset.on.split(',').includes(pid))); if (info) info.textContent = `${playerById(pid)?.last || ''} がピッチにいた区切りを黄色にしています（もう一度押すと戻ります）`; }
+    else if (nmEl) { const pid = nmEl.dataset.pname; if (paceSel === pid) { paceSel = null; if (info) info.textContent = ''; return; } paceSel = pid; svg.querySelector(`[data-prow="${pid}"]`)?.classList.add('on'); svg.querySelectorAll('.pbin').forEach((b) => b.classList.toggle('on', b.dataset.on.split(',').includes(pid))); if (info) info.textContent = `${shortName(pid)} がピッチにいた区切りを黄色にしています（もう一度押すと戻ります）`; }
   });
 }
 function pickModal() {
@@ -773,7 +773,7 @@ function pickModal() {
 const onlyOne = (ctx, what) => (ctx.ok.length === 1 ? null : `<div class="card empty"><b>${what}は1試合を選んだときだけ表示します</b><p>上で「この試合」を選んでください。</p></div>`);
 const memOf = (x) => (pid) => x.m.members?.[pid] || {};
 function oneCtx(x) {
-  const mem = memOf(x); const last = (pid) => playerById(pid)?.last || '';
+  const mem = memOf(x); const last = (pid) => shortName(pid);
   const badgeF = (pid) => `<span class="no ${mem(pid).pos === 'GK' ? 'gk' : 'fp'}">${esc(mem(pid).no ?? '')}</span>`;
   const gkLast = (list) => [...list.filter((p) => mem(p).pos !== 'GK'), ...list.filter((p) => mem(p).pos === 'GK')];
   const R = teamStats(x.M, x.evs, x.gn);
@@ -845,7 +845,7 @@ function setTab(ctx) {
   const more = !A.print && rest.length ? `<tr class="anmore"><td colspan="${ctx.ok.length > 1 ? 12 : 11}"><button class="btn sm" data-set="setMore" data-v="${esc(sig)}">もっと見る（残り ${rest.length}組）</button></td></tr>` : '';
   const body = shown.map((r, i) => row(r, i)).join('') + more + (restRow ? row(restRow, 0, `そのほかのセット（${rest.length}組）`) : '') + (short ? row(short, 0, `出場時間が${mmss(setMin)}未満のセット（${shortN}組）`) : '') + (has(ppRow) ? row(ppRow, 0, '5×4・4×5と退場の時間帯') : '') + (has(special) ? row(special, 0, 'GK1人・FP4人がそろっていない区間') : '') + (has(other) ? row(other, 0, '交代の瞬間の3秒未満の組み合わせ') : '')
     + (list.length || short ? row(total, 0, '合計', 'tot') : '');
-  return `<div class="antbl"><table class="antb anset anauto" style="--nmw:${Math.max(2, ...list.flatMap((r) => r.pids.map((p) => (playerById(p)?.last || '').length + (playerById(p)?.status === 'former' ? 3 : 0))))}"><thead>${head}</thead><tbody>${body || '<tr><td colspan="12" class="mu">GKが1人・FPが4人そろった時間がありません</td></tr>'}</tbody></table></div>
+  return `<div class="antbl"><table class="antb anset anauto" style="--nmw:${Math.max(2, ...list.flatMap((r) => r.pids.map((p) => (shortName(p)).length + (playerById(p)?.status === 'former' ? 3 : 0))))}"><thead>${head}</thead><tbody>${body || '<tr><td colspan="12" class="mu">GKが1人・FPが4人そろった時間がありません</td></tr>'}</tbody></table></div>
     <p class="anhint">${restRow ? `出場時間の長い30組を出し、ほかの${rest.length}組は「そのほかのセット」の行にまとめています。` : ''}FP4人の組み合わせごと（出場時間の長い順。見出しで並べ替え）。シュートは得点を含む（OGは除く）。進入＝Z4進入とSZ進入の合計。セットは数的同数の時間帯だけで数えます。出場時間が${mmss(setMin)}未満のセット（設定画面で変えられます）、パワープレー（5×4・4×5）と両チームの退場の時間帯、GK1人・FP4人がそろっていない区間、交代の瞬間の3秒未満の組み合わせは表に出さず、下の行にまとめます（全部足すと合計の行になります）。薄い数字＝出場時間が${mmss(ref)}未満で参考値</p>`;
 }
 

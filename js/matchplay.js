@@ -1,5 +1,5 @@
 // MATCH PLAY — the iPad screen used on the bench during the match (spec 11章).
-import { S as D, matchById, playerById, playerName, put, teamPath, watchOps, watchEvents, opts, addOp, deviceId, now as srvNow } from './store.js';
+import { shortName, S as D, matchById, playerById, playerName, put, teamPath, watchOps, watchEvents, opts, addOp, deviceId, now as srvNow } from './store.js';
 import {
   replay, nowElapsed, perLen, PERIODS, periodLabel, seatView, contTime, restTime, playerPeriodTime,
   playerMatchTime, playerCounts, setplayLeft, setplayOn, carryOf, describeOp, ejectLeft, ejectCarryIn,
@@ -202,7 +202,7 @@ export function vPlay(m, { video = false } = {}) {
     const c = live ? contTime(st, v.pid, el, v) : 0;
     const pc = ctOf(ct, v.pid); const col = mm.pos === 'GK' ? '' : c >= pc.red * 1000 ? 'red' : c >= pc.orange * 1000 ? 'orange' : '';
     return `<button class="pc ${v.waiting ? 'waiting' : ''} ${v.tentative ? 'tent' : ''} ${ejectMode ? 'ejpick' : ''}" data-p="${v.pid}" data-kind="${v.waiting ? 'waiting' : v.tentative ? 'tent' : v.draft ? 'draft' : 'on'}">
-      ${nameRow(v.pid, p?.last)}
+      ${nameRow(v.pid, shortName(v.pid))}
       ${v.waiting ? `<div class="wt">交代待ち（OUT ${mmss(len - v.outAt)}）</div>` : v.tentative ? '<div class="wt tn">仮に入る（押すと取り消し）</div>' : `<div class="ct ${col}" data-ct="${v.pid}">${mmssFloor(c)}</div>`}
       ${stats(v.pid)}</button>`;
   };
@@ -214,7 +214,7 @@ export function vPlay(m, { video = false } = {}) {
     const carry = live ? carryOf(st, pid, el) : null;
     const rest = live ? restTime(st, pid, el) : restTime(st, pid, 0);
     return `<button class="bc ${ej ? 'ej' : ''} ${waitingOut ? 'wout' : ''} ${carry != null ? 'hascont' : ''}" data-b="${pid}" ${ej ? 'disabled' : ''}>
-      ${nameRow(pid, mb.p?.last)}
+      ${nameRow(pid, shortName(pid))}
       ${ej ? '<div class="tag ej">退場</div>' : waitingOut ? '<div class="tag w">交代待ち（押すと取り消し）</div>' : ''}
       ${carry != null ? `<span class="cont" data-cont="${pid}">続き ${mmssFloor(carry)}</span>` : ''}
       ${stats(pid, rest)}</button>`;

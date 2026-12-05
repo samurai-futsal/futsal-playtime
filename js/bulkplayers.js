@@ -115,3 +115,22 @@ export function parseRoster(text, players = []) {
   }
   return rows;
 }
+
+// 画面に出す短い名前（2026-12-05）：ふだんは姓だけ。同じ姓の選手がいるときは、名の1文字目を添える（中村 健・中村 翔）。
+// 名の1文字目も同じなら名をすべて添える。比べるのは消していない選手（過去所属も入れる。昔の試合の記録にも出るため）
+export function shortNameMap(players = []) {
+  const live = players.filter((p) => p && !p.deleted);
+  const by = new Map();
+  for (const p of live) { const k = nameKey(p.last); if (!by.has(k)) by.set(k, []); by.get(k).push(p); }
+  const out = new Map();
+  for (const p of players) {
+    if (!p) continue;
+    const last = p.last || '', first = String(p.first || '').trim();
+    const same = (by.get(nameKey(last)) || []).filter((q) => q.id !== p.id);
+    if (!same.length || !first) { out.set(p.id, last); continue; }
+    const c = [...first][0];
+    const clash = same.some((q) => [...String(q.first || '').trim()][0] === c);
+    out.set(p.id, `${last} ${clash ? first : c}`);
+  }
+  return out;
+}

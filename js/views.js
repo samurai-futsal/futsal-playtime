@@ -731,7 +731,7 @@ function postInputs(m) {
   const pk = m.pk && typeof m.pk === 'object' ? m.pk : null;
   const kicks = pk?.kicks || [];
   const mem = Object.entries(m.members || {}).sort((a, b) => (parseInt(a[1].no, 10) || 999) - (parseInt(b[1].no, 10) || 999));
-  const pOpts = (sel) => `<option value="">選手を選ぶ</option>${mem.map(([pid, x]) => `<option value="${pid}" ${pid === sel ? 'selected' : ''}>${esc(x.no ?? '')} ${esc(playerById(pid)?.last || '')} ${esc(playerById(pid)?.first || '')}</option>`).join('')}`;
+  const pOpts = (sel) => `<option value="">選手を選ぶ</option>${mem.map(([pid, x]) => `<option value="${pid}" ${pid === sel ? 'selected' : ''}>${esc(x.no ?? '')} ${esc(shortName(pid))} ${esc(playerById(pid)?.first || '')}</option>`).join('')}`;
   const cOpts = (sel) => `<option value="">コースを選ぶ</option>${PK_COURSE.map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('')}`;
   const rOpts = (sel) => `<option value="">結果を選ぶ</option>${PK_RES.map(([v, l]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${l}</option>`).join('')}`;
   const kickRows = kicks.map((k, i) => `<tr><td class="pkno">${i + 1}人目</td><td><select data-pkp="${i}">${pOpts(k.pid)}</select></td><td><select data-pkc="${i}">${cOpts(k.course)}</select></td><td><select data-pkr="${i}" class="${k.res === 'goal' ? 'ok' : k.res ? 'ng' : ''}">${rOpts(k.res)}</select></td><td><button class="btn sm" data-pkdel="${i}" title="この行を消す">消す</button></td></tr>`).join('');

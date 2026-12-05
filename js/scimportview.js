@@ -1,6 +1,6 @@
 // Sportscode からの取り込み画面（試合ページ「Sportscodeから取り込み」）。読み方は scimport.js。
 // ファイル（XML か CSV）を選ぶ → Kick Off でピリオドを決める → 件数と得点を確かめる → 取り込む（前回 Sportscode から取り込んだ分だけ置き換える）。
-import { S, watchOps, watchEvents, opts, teamSettings, saveEvent, put, teamPath, watchScFiles, saveScFile } from './store.js';
+import { shortName, S, watchOps, watchEvents, opts, teamSettings, saveEvent, put, teamPath, watchScFiles, saveScFile } from './store.js';
 import { replay, periodLabel } from './engine.js';
 import { matchModel, toRunning, periodSig } from './model.js';
 import { KIND, checkOf, cardIssues, OPP_OG, UNKNOWN } from './events.js';
@@ -93,7 +93,7 @@ function buildPlay(m, st) {
     .filter((x) => x.periods.length).sort((a, b) => order(a.periods[0].key) - order(b.periods[0].key));
   const lenOf = (k) => (PERIODS.find((p) => p.key === k)?.extra ? (m.times?.extraHalf || 5) : (m.times?.half || 20)) * 60000;
   const gks = Object.entries(m.members || {}).filter(([, v]) => v.pos === 'GK').map(([pid]) => pid);
-  const nm = (pid) => `${m.members?.[pid]?.no ?? ''} ${S.players.find((p) => p.id === pid)?.last || ''}`.trim();
+  const nm = (pid) => `${m.members?.[pid]?.no ?? ''} ${shortName(pid)}`.trim();
   st8.gk = st8.gk || {};
   const res = playOpsFromSC({ files: fl, byNo, lenMs: lenOf('1H'), gk: st8.gk, startT: Date.parse(`${m.date || '2026-01-01'}T${m.kickoff || '12:00'}:00+09:00`) || Date.now() });
   // 延長のピリオドの長さは別（作った記録の kickoff の長さを直す）
@@ -312,7 +312,7 @@ function vFiles(m, { st, M, R, evC, crumb }) {
       ...(newEv.some((e) => /同じグループに2つ以上/.test(e.impWhy || '')) ? [`同じグループに2つ以上のラベルが付いたイベント：${newEv.filter((e) => /同じグループに2つ以上/.test(e.impWhy || '')).length}件（「要確認」にします）`] : []),
     ] : [];
     const chk = newEv.filter((e) => e.impWhy && !/同じグループに2つ以上/.test(e.impWhy)).length;
-    const nm = (pid) => (pid === OPP_OG ? '相手OG' : pid && pid !== UNKNOWN ? `${m.members?.[pid]?.no ?? ''} ${S.players.find((p) => p.id === pid)?.last || ''}` : '');
+    const nm = (pid) => (pid === OPP_OG ? '相手OG' : pid && pid !== UNKNOWN ? `${m.members?.[pid]?.no ?? ''} ${shortName(pid)}` : '');
     const goals = newEv.filter((e) => e.kind === 'goal' || e.kind === 'conc');
     const gT = goals.length ? `<table class="sctb"><tr><th></th><th>時刻（経過）</th><th>残り</th><th>得点者</th></tr>${goals.map((e) => { const p = Mx.periods.find((x) => x.key === e.period); return `<tr><td class="${e.kind === 'goal' ? 'w' : 'o'}">${e.kind === 'goal' ? '得点' : '失点'}</td><td>${p?.label || ''} ${mmss(e.at)}</td><td>${mmss((p?.len || 0) - e.at)}</td><td>${esc(nm(e.pid))}</td></tr>`; }).join('')}</table>` : '';
     const can = !badPlay.length;

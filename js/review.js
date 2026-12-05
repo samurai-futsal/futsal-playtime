@@ -2,7 +2,7 @@
 // 5〜8 はイベントが必要（今あるのは 6 セットごとのシュート…。マッチ・ペース・スコア・スタッツは後の工程）。
 // 番号は1〜8で固定（出ていない項目は飛ぶ。上部に理由を書く）。ランニングタイムの切り替えは 1〜4 に効く。
 import { flag, vsName } from './flags.js';
-import { S, matchById, playerById, matchesOf, teamSettings, watchOps, watchEvents, opts, activityById } from './store.js';
+import { shortName, S, matchById, playerById, matchesOf, teamSettings, watchOps, watchEvents, opts, activityById } from './store.js';
 import { replay, periodLabel, periodLen, perLen, nowElapsed } from './engine.js';
 import { matchModel, toRunning, playerTable, playedTime, periodSig, entryOrder, manualPeriods } from './model.js';
 import { ppWindows, setSplit, setCountTable, asOfLabel } from './teamstats.js';
@@ -55,7 +55,7 @@ export function vReview(m) {
   const mem = (pid) => m.members?.[pid] || {};
   const order = entryOrder(M0); // タイムライン：GK → 先発のFP（背番号順）→ 初めて入った順
   const byNo = Object.keys(m.members || {}).sort((a, b) => (parseInt(mem(a).no, 10) || 999) - (parseInt(mem(b).no, 10) || 999));
-  const last = (pid) => playerById(pid)?.last || '';
+  const last = (pid) => shortName(pid);
   // FPを見ることを優先：1〜3の表はGKをいつも一番下に置く（5. マッチ・ペースは別）
   const gkLast = (list) => [...list.filter((pid) => mem(pid).pos !== 'GK'), ...list.filter((pid) => mem(pid).pos === 'GK')];
   const badge = (pid) => `<span class="no ${mem(pid).pos === 'GK' ? 'gk' : 'fp'}">${esc(mem(pid).no ?? '')}</span>`;

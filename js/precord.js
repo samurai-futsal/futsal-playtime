@@ -1,7 +1,7 @@
 // 選手の記録（2026-10-19）：選手ページ（・活動の招集メンバー・試合のメンバー）から開く、1人の選手のページ。
 // ① 見出しと絞り込み ② 通算のまとめ ④ 試合ごとの記録 ⑤ 招集歴（③グラフ・⑥一緒にプレーした選手・⑦傾向は次の回）
 import { flag } from './flags.js';
-import { S, playerById, activityById } from './store.js';
+import { shortName, S, playerById, activityById } from './store.js';
 import { matchCalcs, pieSvg, PIEC } from './analysis.js';
 import { pitchAt, isOGType } from './events.js';
 import { shotsOf, CLS_KEYS } from './teamstats.js';
@@ -185,7 +185,7 @@ export function vPlayerRecord(r) {
     }
   }
   const SHORT = 120000; // 一緒にいた時間が2分未満は薄く（数字がぶれやすい）
-  const nm = (q) => { const pp = playerById(q); return pp ? `${pp.last || ''}` : '—'; };
+  const nm = (q) => (playerById(q) ? shortName(q) : '—');
   const pos = (q) => (playerById(q)?.pos === 'GK' ? 'gk' : 'fp');
   const prs = [...pair.entries()].filter(([q, v]) => v.t > 0 && playerById(q)?.pos !== 'GK').sort((a, b) => b[1].t - a[1].t).slice(0, 10);
   const pmax = Math.max(1, ...prs.map(([, v]) => v.t));

@@ -1,7 +1,7 @@
 // イベント入力（spec 13章）。試合後に映像を見ながらでも、試合中のリアルタイム入力でも同じ画面。
 // 入力の順番：時刻 → イベント → 選手 → 結果。「記録する」を押した時点で記録になる（時刻は残る）。
 // 入れないと記録できないのは時刻とイベントだけ。項目は ●基本／○詳細／△任意 の3段階（基本の空きだけが「未入力」）。
-import { S as D, watchOps, watchEvents, saveEvent, patchEvent, playerById, opts, teamSettings, put, teamPath, deviceId } from './store.js';
+import { shortName, S as D, watchOps, watchEvents, saveEvent, patchEvent, playerById, opts, teamSettings, put, teamPath, deviceId } from './store.js';
 import { replay, PERIODS, periodLabel } from './engine.js';
 import { matchModel, periodSig, toRunning } from './model.js';
 import { clockAtVideo, videoAtClock } from './vsync.js';
@@ -247,7 +247,7 @@ export function vEvents(m, { rt = false } = {}) {
   const lenSec = Math.round(per.len / 1000);
   if (ui.sec == null) ui.sec = lenSec;
   const events = sortEvents(liveEvents(evC.list), pOrder);
-  const nm = (pid) => `${cfg.members?.[pid]?.no ?? '?'} ${playerById(pid)?.last || ''}`.trim();
+  const nm = (pid) => `${cfg.members?.[pid]?.no ?? '?'} ${shortName(pid)}`.trim();
   const sp = splitOf(m); const role = roleOf(m, sp.n);
   const crumbE = `<div class="crumb"><a class="btn sm mpback" href="#/m/${m.id}">‹ 試合ページ</a><a href="#/m/${m.id}">vs ${esc(m.opponent)}</a> › ${title}</div>`;
   // 分担しているのに、この端末の担当がまだ決まっていない → まず担当を選ぶ
@@ -360,9 +360,9 @@ function dynHTML(ctx) {
   const sideSw = subHere ? `<span class="sidesw">この秒に交代があります：<button class="btn sm ${ev.side === 'before' ? 'pri' : ''}" data-side="before">交代前の5人</button><button class="btn sm ${ev.side === 'after' ? 'pri' : ''}" data-side="after">交代後の5人</button></span>` : '';
   const players = (key, { exclude = null, oppOG = false, unknown = true, none = false } = {}) => {
     const sel = f[key];
-    const cards = on.map((pid) => `<button class="pc2 ${cfg.members?.[pid]?.pos === 'GK' ? 'gk' : ''} ${sel === pid ? 'on' : ''}" data-pick="${key}" data-v="${pid}" ${pid === exclude ? 'disabled' : ''}><span class="n">${esc(cfg.members?.[pid]?.no ?? '?')}</span><span class="nm">${esc(playerById(pid)?.last || '')}</span></button>`).join('');
+    const cards = on.map((pid) => `<button class="pc2 ${cfg.members?.[pid]?.pos === 'GK' ? 'gk' : ''} ${sel === pid ? 'on' : ''}" data-pick="${key}" data-v="${pid}" ${pid === exclude ? 'disabled' : ''}><span class="n">${esc(cfg.members?.[pid]?.no ?? '?')}</span><span class="nm">${esc(shortName(pid))}</span></button>`).join('');
     const other = sel && sel !== UNKNOWN && sel !== OPP_OG && sel !== NO_ASSIST && !on.includes(sel)
-      ? `<button class="pc2 on chk2" data-pick="${key}" data-v="${sel}"><span class="n">${esc(cfg.members?.[sel]?.no ?? '?')}</span><span class="nm">${esc(playerById(sel)?.last || '')} ⚠</span></button>` : '';
+      ? `<button class="pc2 on chk2" data-pick="${key}" data-v="${sel}"><span class="n">${esc(cfg.members?.[sel]?.no ?? '?')}</span><span class="nm">${esc(shortName(sel))} ⚠</span></button>` : '';
     return `<div class="pl">${cards}${other}</div><div class="pl2"><button class="btn" data-other="${key}">ほかの選手…</button>${unknown ? `<button class="btn ${sel === UNKNOWN ? 'on' : ''}" data-pick="${key}" data-v="${UNKNOWN}">不明</button>` : ''}${oppOG ? `<button class="btn ${sel === OPP_OG ? 'on' : ''}" data-pick="${key}" data-v="${OPP_OG}">相手OG</button>` : ''}${none ? `<button class="btn ${sel === NO_ASSIST ? 'on' : ''}" data-pick="${key}" data-v="${NO_ASSIST}">なし（ドリブル・こぼれ球）</button>` : ''}<button class="btn ${sel == null ? 'on soft' : ''}" data-pick="${key}" data-v="">あとで</button></div>
       ${other ? `<div class="evwarn">⚠ ${esc(nm(sel))} は記録上この時刻にピッチにいません。このまま記録すると「要確認」になります（交代の時刻のずれを試合後に直します）</div>` : ''}`;
   };
@@ -683,7 +683,7 @@ function pickOther(ctx, key, dyn) {
   const on = new Set(pitchAt(M, ev.period, ev.at, ev.side));
   const ids = Object.keys(cfg.members || {}).sort((a, b) => (parseInt(cfg.members[a].no, 10) || 999) - (parseInt(cfg.members[b].no, 10) || 999));
   const md = openModal(`<h2>ほかの選手を選ぶ</h2><p class="mu">試合メンバー全員から選べます。記録上この時刻にベンチにいる選手を選ぶと「要確認」になります。</p>
-    <div class="otherpl">${ids.map((pid) => `<button class="pc2 ${cfg.members[pid].pos === 'GK' ? 'gk' : ''}" data-op="${pid}"><span class="n">${esc(cfg.members[pid].no ?? '?')}</span><span class="nm">${esc(playerById(pid)?.last || '')}</span><span class="tag ${on.has(pid) ? 'on' : ''}">${on.has(pid) ? 'ピッチ' : 'ベンチ'}</span></button>`).join('')}</div>
+    <div class="otherpl">${ids.map((pid) => `<button class="pc2 ${cfg.members[pid].pos === 'GK' ? 'gk' : ''}" data-op="${pid}"><span class="n">${esc(cfg.members[pid].no ?? '?')}</span><span class="nm">${esc(shortName(pid))}</span><span class="tag ${on.has(pid) ? 'on' : ''}">${on.has(pid) ? 'ピッチ' : 'ベンチ'}</span></button>`).join('')}</div>
     <div class="mfoot"><button class="btn" data-c>やめる</button></div>`, { wide: true });
   md.querySelector('[data-c]').onclick = closeModal;
   md.addEventListener('click', (e) => { const b = e.target.closest('[data-op]'); if (!b) return; ui.f[key] = b.dataset.op; afterPick(key); closeModal(); dyn(); });

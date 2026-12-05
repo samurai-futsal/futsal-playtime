@@ -1,7 +1,7 @@
 // フィジカルコーチ用（閲覧専用）：交代のタイミングを考えるための画面。記録は一切しない（opsを書かない）。
 // ピッチ＝「今の出場」が長い順、ベンチ＝「休み」が長い順。数字は実際の時間（ランニングタイム）が大きく、
 // プレーイングタイム（試合の時計）を小さく添える。「合計出場」＝この試合の合計。色はランニングタイム用の目安（設定で変えられる）。
-import { watchOps, resyncOps, playerById, teamSettings, probeMatch, heardRev } from './store.js';
+import { shortName, watchOps, resyncOps, playerById, teamSettings, probeMatch, heardRev } from './store.js';
 import { replay, periodLabel, periodLen, perLen, nowElapsed, PERIODS } from './engine.js';
 import { matchModel, toRunning, playerTable, periodSig, manualPeriods } from './model.js';
 import { esc } from './ui.js';
@@ -91,7 +91,7 @@ export function vPhys(m) {
   const mem = (pid) => m.members?.[pid] || {};
   const isGK = (pid) => mem(pid).pos === 'GK';
   const badge = (pid) => `<span class="no ${isGK(pid) ? 'gk' : 'fp'}">${esc(mem(pid).no ?? '')}</span>`;
-  const name = (pid) => esc(playerById(pid)?.last || '');
+  const name = (pid) => esc(shortName(pid));
   const el = live ? nowElapsed(st, now) : 0;
   const col = (ms) => (ms >= RD ? 'red' : ms >= OR ? 'org' : 'ok');
 

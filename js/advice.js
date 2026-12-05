@@ -4,7 +4,7 @@
 import { setTable, modelOf } from './model.js';
 import { shotsOf, bandsOf, bandIndex } from './teamstats.js';
 import { pitchAt } from './events.js';
-import { S, watchOps, watchEvents, opts, teamSettings, playerById } from './store.js';
+import { shortName, S, watchOps, watchEvents, opts, teamSettings, playerById } from './store.js';
 import { esc, openModal, closeModal } from './ui.js';
 
 const mmss = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -141,7 +141,7 @@ export function openComments(m) {
     const gn = (id) => opts('goalTypes', true).find((o) => o.id === id)?.name || '';
     const played = M.periods.filter((p) => p.status !== 'none');
     const keys = scope === 'all' ? null : [scope];
-    const c = matchComments(M, evC.list, gn, m.members || {}, keys, (pid) => playerById(pid)?.last || '');
+    const c = matchComments(M, evC.list, gn, m.members || {}, keys, (pid) => shortName(pid));
     const now = new Date(); const at = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
     const where = m.status === 'done' ? '試合終了' : played.length ? `${played[played.length - 1].label}${played[played.length - 1].status === 'done' ? '終了' : 'の途中'}` : '試合前';
     const seg = played.length > 1 ? `<div class="seg cmseg">${[['all', '試合全体'], ...played.map((p) => [p.key, p.label])].map(([k, l]) => `<a class="${scope === k ? 'on' : ''}" data-cs="${k}">${l}</a>`).join('')}</div>` : '';
